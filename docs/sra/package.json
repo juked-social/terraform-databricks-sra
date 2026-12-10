@@ -31,7 +31,11 @@
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7", 
     "websocket-driver": "0.8.3",
-    "node-forge": "1.4.1"
+    "node-forge": "1.4.1",
+    "tinypool": "2.1.2",
+    "cross-spawn": "7.1.1",
+    "shell-quote": "1.9.0",
+    "proxy-addr": "2.0.8"
   },
   "devDependencies": {
     "@docusaurus/module-type-aliases": "^3.8.1",
