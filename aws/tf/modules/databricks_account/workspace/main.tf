@@ -5,6 +5,14 @@ locals {
   # Serverless-only workspaces are created without credentials, storage, network,
   # private access settings, or customer-managed key configurations
   is_serverless = var.compute_mode == "SERVERLESS"
+
+  # Front-end endpoints allowed at the ENDPOINT level. The SCC relay endpoint is back-end only.
+  front_end_vpc_endpoint_ids = concat(
+    databricks_mws_vpc_endpoint.general_access[*].vpc_endpoint_id,
+    databricks_mws_vpc_endpoint.service_direct[*].vpc_endpoint_id,
+    compact([var.general_access_mws_vpce_id, var.service_direct_mws_vpce_id]),
+    var.additional_allowed_vpc_endpoint_ids,
+  )
 }
 
 # Wait on Credential Due to Race Condition
@@ -117,8 +125,9 @@ resource "databricks_mws_private_access_settings" "pas" {
   count                        = local.is_serverless ? 0 : 1
   private_access_settings_name = "${var.resource_prefix}-PAS"
   region                       = var.region
-  public_access_enabled        = true
-  private_access_level         = "ACCOUNT"
+  public_access_enabled        = var.public_access_enabled
+  private_access_level         = var.private_access_level
+  allowed_vpc_endpoint_ids     = var.private_access_level == "ENDPOINT" ? local.front_end_vpc_endpoint_ids : null
 }
 
 # Workspace Configuration with Deployment Name
