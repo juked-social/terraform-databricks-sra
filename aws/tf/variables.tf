@@ -1,3 +1,9 @@
+variable "additional_allowed_vpc_endpoint_ids" {
+  description = "Databricks VPC endpoint IDs (not AWS vpce- IDs) allowed to reach the workspace in addition to its own general access and Service Direct endpoints. Only used when private_access_level is ENDPOINT."
+  type        = list(string)
+  default     = []
+}
+
 variable "admin_user" {
   description = "Email of the admin user for the workspace and workspace catalog."
   type        = string
@@ -283,6 +289,12 @@ variable "enable_enhanced_security_monitoring" {
   default     = false
 }
 
+variable "enable_example_cluster" {
+  description = "Flag to create the example cluster. Not used when compute_mode is SERVERLESS."
+  type        = bool
+  default     = true
+}
+
 variable "enable_workspace_conf" {
   description = "Flag to manage workspace settings (notebook results location and personal access tokens) with Terraform."
   type        = bool
@@ -505,6 +517,17 @@ variable "network_configuration" {
   }
 }
 
+variable "private_access_level" {
+  description = "VPC endpoints allowed to reach the workspace: ACCOUNT allows every endpoint registered in the account, ENDPOINT only the workspace's general access and Service Direct endpoints plus additional_allowed_vpc_endpoint_ids. Not used when compute_mode is SERVERLESS."
+  type        = string
+  default     = "ACCOUNT"
+
+  validation {
+    condition     = contains(["ACCOUNT", "ENDPOINT"], var.private_access_level)
+    error_message = "Valid values for var: private_access_level are (ACCOUNT, ENDPOINT)."
+  }
+}
+
 variable "private_subnets_cidr" {
   description = "CIDR blocks for private subnets."
   type        = list(string)
@@ -517,6 +540,12 @@ variable "privatelink_subnets_cidr" {
   type        = list(string)
   nullable    = true
   default     = [null]
+}
+
+variable "public_access_enabled" {
+  description = "Allow access to the workspace from the public internet as well as over PrivateLink. Not used when compute_mode is SERVERLESS."
+  type        = bool
+  default     = true
 }
 
 variable "region" {

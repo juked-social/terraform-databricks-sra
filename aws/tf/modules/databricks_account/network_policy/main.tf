@@ -41,10 +41,11 @@ resource "databricks_account_network_policy" "restrictive_network_policy" {
   }
 
   ingress = {
-    # Explicitly allow private access from all VPC endpoints registered in the account, matching the
-    # private access settings posture (private_access_level = "ACCOUNT"). The API now populates
+    # Explicitly allow private access from all VPC endpoints registered in the account, which leaves the
+    # endpoint decision to the workspace's private access settings (private_access_level). The API now populates
     # private_access server-side when unset, which the provider reports as an inconsistent result after
     # apply ("was null, but now ..."); setting it explicitly avoids that error.
+    # see https://docs.databricks.com/aws/en/security/network/front-end/context-based-ingress
     private_access = {
       restriction_mode = "ALLOW_ALL_REGISTERED_ENDPOINTS"
     }

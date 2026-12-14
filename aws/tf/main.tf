@@ -79,6 +79,11 @@ module "databricks_mws_workspace" {
   service_direct_enabled            = local.service_direct_enabled
   service_direct_mws_vpce_id        = var.custom_service_direct_mws_vpce_id
 
+  # Private Access Settings (skipped for serverless-only workspaces)
+  additional_allowed_vpc_endpoint_ids = var.additional_allowed_vpc_endpoint_ids
+  private_access_level                = var.private_access_level
+  public_access_enabled               = var.public_access_enabled
+
   # Cross-Account Role (skipped for serverless-only workspaces)
   cross_account_role_arn = local.is_serverless ? null : aws_iam_role.cross_account_role[0].arn
 
@@ -275,9 +280,9 @@ module "workspace_conf" {
   depends_on = [time_sleep.wait_for_workspace]
 }
 
-# Create Cluster (skipped for serverless-only workspaces)
+# Create Cluster (skipped for serverless-only workspaces and when enable_example_cluster is false)
 module "cluster_configuration" {
-  count  = local.is_serverless ? 0 : 1
+  count  = local.is_serverless || !var.enable_example_cluster ? 0 : 1
   source = "./modules/databricks_workspace/classic_cluster"
   providers = {
     databricks = databricks.created_workspace
