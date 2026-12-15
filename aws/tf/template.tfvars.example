@@ -88,6 +88,17 @@ create_service_direct_vpce = false
 # Does not work on aws-govcloud.
 audit_log_delivery_exists = true
 
+# Protect the audit log delivery bucket when this deployment creates it (audit_log_delivery_exists = false).
+# object_lock_mode turns on versioning and S3 Object Lock, which can't be turned off, and needs retention_days.
+# COMPLIANCE: no one can delete a locked file, root included. GOVERNANCE: principals with s3:BypassGovernanceRetention can.
+# retention_days deletes log files after that many days (and locks them until then when a mode is set).
+# object_access_principal_arns limits reading and deleting log files to the delivery role and these ARN patterns.
+# audit_log_bucket_protection = {
+#   object_lock_mode             = "GOVERNANCE"
+#   retention_days               = 365
+#   object_access_principal_arns = ["arn:aws:iam::<aws_account_id>:role/<log-reader-role>"]
+# }
+
 # Log S3 object-level (data) events for the Databricks buckets to a dedicated CloudTrail trail and log bucket.
 # The workspace root bucket is logged by default. The audit log delivery bucket can only be logged when this
 # deployment creates it (audit_log_delivery_exists = false). Set every flag to false to skip the trail entirely.

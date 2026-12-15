@@ -32,6 +32,32 @@ variable "artifact_storage_bucket" {
   }
 }
 
+variable "audit_log_bucket_protection" {
+  description = "Object Lock mode (GOVERNANCE or COMPLIANCE), retention in days, and the ARN patterns that keep read and delete access to log files (all others are denied), for the audit log delivery bucket. A lock mode needs retention_days and can't be undone. Ignored when audit_log_delivery_exists is true or compute_mode is SERVERLESS."
+  type = object({
+    object_access_principal_arns = optional(list(string))
+    object_lock_mode             = optional(string)
+    retention_days               = optional(number)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = var.audit_log_bucket_protection.object_lock_mode == null ? true : contains(["COMPLIANCE", "GOVERNANCE"], var.audit_log_bucket_protection.object_lock_mode)
+    error_message = "audit_log_bucket_protection.object_lock_mode must be COMPLIANCE or GOVERNANCE."
+  }
+
+  validation {
+    condition     = var.audit_log_bucket_protection.object_lock_mode == null || var.audit_log_bucket_protection.retention_days != null
+    error_message = "audit_log_bucket_protection.object_lock_mode needs retention_days."
+  }
+
+  validation {
+    condition     = var.audit_log_bucket_protection.retention_days == null ? true : (var.audit_log_bucket_protection.retention_days >= 1 && floor(var.audit_log_bucket_protection.retention_days) == var.audit_log_bucket_protection.retention_days)
+    error_message = "audit_log_bucket_protection.retention_days must be a whole number of days, 1 or more."
+  }
+}
+
 variable "audit_log_delivery_exists" {
   description = "If audit log delivery is already configured"
   type        = bool

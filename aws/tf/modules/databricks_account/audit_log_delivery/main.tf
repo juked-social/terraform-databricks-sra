@@ -24,8 +24,49 @@ resource "aws_s3_bucket_public_access_block" "log_delivery" {
 resource "aws_s3_bucket_versioning" "log_delivery_versioning" {
   bucket = aws_s3_bucket.log_delivery.id
   versioning_configuration {
-    status = "Disabled"
+    status = var.object_lock_mode == null ? "Disabled" : "Enabled"
   }
+}
+
+# S3 Object Lock
+# Once on, Object Lock can't be turned off and versioning can't be suspended.
+resource "aws_s3_bucket_object_lock_configuration" "log_delivery" {
+  count  = var.object_lock_mode == null ? 0 : 1
+  bucket = aws_s3_bucket.log_delivery.id
+
+  rule {
+    default_retention {
+      mode = var.object_lock_mode
+      days = var.retention_days
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.log_delivery_versioning]
+}
+
+# S3 Lifecycle
+resource "aws_s3_bucket_lifecycle_configuration" "log_delivery" {
+  count  = var.retention_days == null ? 0 : 1
+  bucket = aws_s3_bucket.log_delivery.id
+
+  rule {
+    id     = "expire-audit-logs"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = var.retention_days
+    }
+
+    # Lifecycle can't delete a locked version, so the lock sets how long each version is kept.
+    # See https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.log_delivery_versioning]
 }
 
 # Bucket Policy Data Source
@@ -35,10 +76,37 @@ data "databricks_aws_bucket_policy" "log_delivery" {
   bucket           = aws_s3_bucket.log_delivery.bucket
 }
 
+# Bucket Policy Document
+data "aws_iam_policy_document" "log_delivery_bucket" {
+  source_policy_documents = [data.databricks_aws_bucket_policy.log_delivery.json]
+
+  dynamic "statement" {
+    for_each = var.object_access_principal_arns == null ? [] : [var.object_access_principal_arns]
+
+    content {
+      sid       = "DenyObjectAccessToOtherPrincipals"
+      effect    = "Deny"
+      actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:GetObject", "s3:GetObjectVersion"]
+      resources = ["${aws_s3_bucket.log_delivery.arn}/*"]
+
+      principals {
+        type        = "*"
+        identifiers = ["*"]
+      }
+
+      condition {
+        test     = "ArnNotLike"
+        variable = "aws:PrincipalArn"
+        values   = concat([aws_iam_role.log_delivery.arn], statement.value)
+      }
+    }
+  }
+}
+
 # Bucket Policy
 resource "aws_s3_bucket_policy" "log_delivery" {
   bucket = aws_s3_bucket.log_delivery.id
-  policy = data.databricks_aws_bucket_policy.log_delivery.json
+  policy = data.aws_iam_policy_document.log_delivery_bucket.json
 }
 
 # Assume Role

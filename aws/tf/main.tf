@@ -146,6 +146,10 @@ module "log_delivery" {
   databricks_account_id = var.databricks_account_id
   resource_prefix       = var.resource_prefix
   aws_assume_partition  = local.assume_role_partition
+
+  object_access_principal_arns = var.audit_log_bucket_protection.object_access_principal_arns
+  object_lock_mode             = var.audit_log_bucket_protection.object_lock_mode
+  retention_days               = var.audit_log_bucket_protection.retention_days
 }
 
 # =============================================================================
