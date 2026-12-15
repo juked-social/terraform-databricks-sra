@@ -92,7 +92,7 @@ audit_log_delivery_exists = true
 # object_lock_mode turns on versioning and S3 Object Lock, which can't be turned off, and needs retention_days.
 # COMPLIANCE: no one can delete a locked file, root included. GOVERNANCE: principals with s3:BypassGovernanceRetention can.
 # retention_days deletes log files after that many days (and locks them until then when a mode is set).
-# object_access_principal_arns limits reading and deleting log files to the delivery role and these ARN patterns.
+# object_access_principal_arns limits reading, writing and deleting log files to the delivery role and these ARN patterns.
 # audit_log_bucket_protection = {
 #   object_lock_mode             = "GOVERNANCE"
 #   retention_days               = 365

@@ -86,7 +86,7 @@ data "aws_iam_policy_document" "log_delivery_bucket" {
     content {
       sid       = "DenyObjectAccessToOtherPrincipals"
       effect    = "Deny"
-      actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:GetObject", "s3:GetObjectVersion"]
+      actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
       resources = ["${aws_s3_bucket.log_delivery.arn}/*"]
 
       principals {
@@ -204,4 +204,7 @@ resource "databricks_mws_log_delivery" "audit_logs" {
   config_name              = "Audit Logs"
   log_type                 = "AUDIT_LOGS"
   output_format            = "JSON"
+
+  # Lock first, so the first delivered files get a retention period.
+  depends_on = [aws_s3_bucket_object_lock_configuration.log_delivery]
 }

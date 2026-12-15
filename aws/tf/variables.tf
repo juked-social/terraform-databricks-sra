@@ -33,7 +33,7 @@ variable "artifact_storage_bucket" {
 }
 
 variable "audit_log_bucket_protection" {
-  description = "Object Lock mode (GOVERNANCE or COMPLIANCE), retention in days, and the ARN patterns that keep read and delete access to log files (all others are denied), for the audit log delivery bucket. A lock mode needs retention_days and can't be undone. Ignored when audit_log_delivery_exists is true or compute_mode is SERVERLESS."
+  description = "Object Lock mode (GOVERNANCE or COMPLIANCE), retention in days, and the ARN patterns that keep read, write and delete access to log files (all others are denied), for the audit log delivery bucket. A lock mode needs retention_days and can't be undone. Ignored when audit_log_delivery_exists is true or compute_mode is SERVERLESS."
   type = object({
     object_access_principal_arns = optional(list(string))
     object_lock_mode             = optional(string)

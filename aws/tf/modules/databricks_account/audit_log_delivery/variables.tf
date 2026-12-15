@@ -10,7 +10,7 @@ variable "databricks_account_id" {
 }
 
 variable "object_access_principal_arns" {
-  description = "ARN patterns, besides the delivery role, that keep read and delete access to log files; all others are denied. Null adds no Deny."
+  description = "ARN patterns, besides the delivery role, that keep read, write and delete access to log files; all others are denied. Null adds no Deny."
   type        = list(string)
   default     = null
 }
