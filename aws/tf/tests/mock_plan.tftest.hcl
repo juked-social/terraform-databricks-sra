@@ -46,6 +46,9 @@ mock_provider "databricks" {
   }
 
 }
+
+# Declared so the audit log delivery module runs below can be given it in their providers map.
+mock_provider "time" {}
 # ---------------
 
 # ---------------
@@ -418,6 +421,189 @@ run "cloudtrail_disabled" {
     condition     = length(aws_cloudtrail.s3_data_events) == 0 && length(aws_s3_bucket.cloudtrail) == 0
     error_message = "The CloudTrail trail and log bucket must be skipped when no bucket is selected."
   }
+}
+
+# By default the audit log bucket keeps versioning off and has no Object Lock, lifecycle rule or Deny.
+run "audit_log_bucket_protection_default" {
+  command = plan
+
+  module {
+    source = "./modules/databricks_account/audit_log_delivery"
+  }
+
+  providers = {
+    aws        = aws
+    databricks = databricks.mws
+    time       = time
+  }
+
+  assert {
+    condition     = aws_s3_bucket_versioning.log_delivery_versioning.versioning_configuration[0].status == "Disabled"
+    error_message = "Versioning must stay off when no Object Lock mode is set."
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket_object_lock_configuration.log_delivery) == 0 && length(aws_s3_bucket_lifecycle_configuration.log_delivery) == 0
+    error_message = "No Object Lock or lifecycle rule must be created by default."
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.log_delivery_bucket.statement) == 0
+    error_message = "The bucket policy must add no statement by default."
+  }
+}
+
+# A lock mode turns on versioning and Object Lock, and the retention sets both the lock and the expiry.
+run "audit_log_bucket_protection_locked" {
+  command = plan
+
+  module {
+    source = "./modules/databricks_account/audit_log_delivery"
+  }
+
+  providers = {
+    aws        = aws
+    databricks = databricks.mws
+    time       = time
+  }
+
+  variables {
+    object_lock_mode = "COMPLIANCE"
+    retention_days   = 365
+  }
+
+  assert {
+    condition     = aws_s3_bucket_versioning.log_delivery_versioning.versioning_configuration[0].status == "Enabled"
+    error_message = "Versioning must be on when an Object Lock mode is set."
+  }
+
+  assert {
+    condition     = anytrue([for rule in aws_s3_bucket_object_lock_configuration.log_delivery[0].rule : rule.default_retention[0].mode == "COMPLIANCE" && rule.default_retention[0].days == 365])
+    error_message = "Object Lock must default to the set mode and retention."
+  }
+
+  assert {
+    condition     = anytrue([for rule in aws_s3_bucket_lifecycle_configuration.log_delivery[0].rule : rule.expiration[0].days == 365])
+    error_message = "Log files must expire after the retention period."
+  }
+}
+
+# A retention without a lock mode only expires log files; versioning and Object Lock stay off.
+run "audit_log_bucket_protection_retention_only" {
+  command = plan
+
+  module {
+    source = "./modules/databricks_account/audit_log_delivery"
+  }
+
+  providers = {
+    aws        = aws
+    databricks = databricks.mws
+    time       = time
+  }
+
+  variables {
+    retention_days = 400
+  }
+
+  assert {
+    condition     = aws_s3_bucket_versioning.log_delivery_versioning.versioning_configuration[0].status == "Disabled" && length(aws_s3_bucket_object_lock_configuration.log_delivery) == 0
+    error_message = "Versioning and Object Lock must stay off without a lock mode."
+  }
+
+  assert {
+    condition     = anytrue([for rule in aws_s3_bucket_lifecycle_configuration.log_delivery[0].rule : rule.expiration[0].days == 400])
+    error_message = "Log files must expire after the retention period."
+  }
+}
+
+# Naming who may read, write and delete log files adds a Deny for every other principal.
+run "audit_log_bucket_protection_object_access" {
+  command = plan
+
+  module {
+    source = "./modules/databricks_account/audit_log_delivery"
+  }
+
+  providers = {
+    aws        = aws
+    databricks = databricks.mws
+    time       = time
+  }
+
+  variables {
+    object_access_principal_arns = ["arn:aws:iam::123456789012:role/log-reader"]
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.log_delivery_bucket.statement) == 1 && anytrue([for statement in data.aws_iam_policy_document.log_delivery_bucket.statement : statement.effect == "Deny" && contains(statement.actions, "s3:GetObject") && contains(statement.actions, "s3:DeleteObjectVersion") && contains(statement.actions, "s3:PutObject")])
+    error_message = "The bucket policy must deny reading, overwriting and deleting log files to principals not named."
+  }
+}
+
+# Plans the root module with every audit log bucket protection set: the input passes its validations and the
+# module call accepts each field.
+run "audit_log_bucket_protection_root_plan" {
+  command = plan
+
+  variables {
+    audit_log_bucket_protection = {
+      object_access_principal_arns = ["arn:aws:iam::123456789012:role/log-reader"]
+      object_lock_mode             = "GOVERNANCE"
+      retention_days               = 365
+    }
+  }
+
+  assert {
+    condition     = length(module.log_delivery) == 1
+    error_message = "The audit log delivery module must be created with bucket protection set."
+  }
+}
+
+# An Object Lock mode other than GOVERNANCE or COMPLIANCE must be rejected.
+run "audit_log_bucket_protection_invalid_mode_rejected" {
+  command = plan
+
+  variables {
+    audit_log_bucket_protection = {
+      object_lock_mode = "governance"
+      retention_days   = 365
+    }
+  }
+
+  expect_failures = [
+    var.audit_log_bucket_protection,
+  ]
+}
+
+# Object Lock without a retention must be rejected, since the bucket's default retention needs a period.
+run "audit_log_bucket_protection_lock_without_retention_rejected" {
+  command = plan
+
+  variables {
+    audit_log_bucket_protection = {
+      object_lock_mode = "COMPLIANCE"
+    }
+  }
+
+  expect_failures = [
+    var.audit_log_bucket_protection,
+  ]
+}
+
+# A retention of zero days must be rejected before it reaches the lifecycle rule.
+run "audit_log_bucket_protection_zero_retention_rejected" {
+  command = plan
+
+  variables {
+    audit_log_bucket_protection = {
+      retention_days = 0
+    }
+  }
+
+  expect_failures = [
+    var.audit_log_bucket_protection,
+  ]
 }
 
 # A custom network with none of its required inputs must be rejected by the network_configuration validations
