@@ -536,8 +536,8 @@ run "audit_log_bucket_protection_object_access" {
   }
 
   assert {
-    condition     = length(data.aws_iam_policy_document.log_delivery_bucket.statement) == 1 && anytrue([for statement in data.aws_iam_policy_document.log_delivery_bucket.statement : statement.effect == "Deny" && contains(statement.actions, "s3:GetObject") && contains(statement.actions, "s3:DeleteObjectVersion")])
-    error_message = "The bucket policy must deny reading and deleting log files to principals not named."
+    condition     = length(data.aws_iam_policy_document.log_delivery_bucket.statement) == 1 && anytrue([for statement in data.aws_iam_policy_document.log_delivery_bucket.statement : statement.effect == "Deny" && contains(statement.actions, "s3:GetObject") && contains(statement.actions, "s3:DeleteObjectVersion") && contains(statement.actions, "s3:PutObject")])
+    error_message = "The bucket policy must deny reading, writing, and deleting log files to principals not named."
   }
 }
 
