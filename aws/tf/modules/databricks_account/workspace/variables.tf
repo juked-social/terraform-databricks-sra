@@ -1,3 +1,9 @@
+variable "additional_allowed_vpc_endpoint_ids" {
+  description = "Databricks VPC endpoint IDs (not AWS vpce- IDs) allowed to reach the workspace in addition to its own general access and Service Direct endpoints. Only used when private_access_level is ENDPOINT."
+  type        = list(string)
+  default     = []
+}
+
 variable "bucket_name" {
   description = "Name of the root S3 bucket for the workspace. Not used when compute_mode is SERVERLESS."
   type        = string
@@ -62,6 +68,23 @@ variable "network_connectivity_configuration_id" {
 variable "network_policy_id" {
   description = "Network policy ID for serverless compute."
   type        = string
+}
+
+variable "private_access_level" {
+  description = "VPC endpoints allowed to reach the workspace: ACCOUNT allows every endpoint registered in the account, ENDPOINT only the workspace's general access and Service Direct endpoints plus additional_allowed_vpc_endpoint_ids. Not used when compute_mode is SERVERLESS."
+  type        = string
+  default     = "ACCOUNT"
+
+  validation {
+    condition     = contains(["ACCOUNT", "ENDPOINT"], var.private_access_level)
+    error_message = "Valid values for var: private_access_level are (ACCOUNT, ENDPOINT)."
+  }
+}
+
+variable "public_access_enabled" {
+  description = "Allow access to the workspace from the public internet as well as over PrivateLink. Not used when compute_mode is SERVERLESS."
+  type        = bool
+  default     = true
 }
 
 variable "region" {

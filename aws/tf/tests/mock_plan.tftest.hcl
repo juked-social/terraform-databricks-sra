@@ -308,6 +308,95 @@ run "plan_test_service_direct_off_skips_subnet_lookup" {
   }
 }
 
+# The default plan keeps public access on and allows every VPC endpoint registered in the account.
+run "private_access_default_account_level" {
+  command = plan
+
+  assert {
+    condition     = module.databricks_mws_workspace.private_access_settings.public_access_enabled && module.databricks_mws_workspace.private_access_settings.private_access_level == "ACCOUNT"
+    error_message = "Private access settings must default to public access on and the ACCOUNT level."
+  }
+
+  assert {
+    condition     = module.databricks_mws_workspace.private_access_settings.allowed_vpc_endpoint_ids == null
+    error_message = "The ACCOUNT level must send no endpoint allow list."
+  }
+}
+
+# At the ENDPOINT level the allow list holds the general access and Service Direct endpoints the deployment registers,
+# plus the additional IDs. The registered IDs are only known at apply, so the list length is asserted.
+run "private_access_endpoint_level_registered_by_deployment" {
+  command = plan
+
+  variables {
+    additional_allowed_vpc_endpoint_ids = ["ffffffff-0000-1111-2222-333333333333"]
+    create_service_direct_vpce          = true
+    private_access_level                = "ENDPOINT"
+    public_access_enabled               = false
+  }
+
+  assert {
+    condition     = !module.databricks_mws_workspace.private_access_settings.public_access_enabled && module.databricks_mws_workspace.private_access_settings.private_access_level == "ENDPOINT"
+    error_message = "Private access settings must turn public access off and use the ENDPOINT level when set."
+  }
+
+  assert {
+    condition     = length(module.databricks_mws_workspace.private_access_settings.allowed_vpc_endpoint_ids) == 3
+    error_message = "The allow list must hold the general access and Service Direct registrations plus the additional ID."
+  }
+}
+
+# Endpoints already registered with Databricks are allowed by their Databricks IDs. The SCC relay endpoint is
+# back-end only and must stay out of the allow list.
+run "private_access_endpoint_level_pre_registered" {
+  command = plan
+
+  variables {
+    additional_allowed_vpc_endpoint_ids = ["ffffffff-0000-1111-2222-333333333333"]
+    custom_general_access_mws_vpce_id   = "11111111-2222-3333-4444-555555555555"
+    custom_private_subnet_ids           = ["subnet-0abcd1234efgh5678", "subnet-1abcd1234efgh5678"]
+    custom_scc_relay_mws_vpce_id        = "66666666-7777-8888-9999-000000000000"
+    custom_service_direct_mws_vpce_id   = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    custom_sg_id                        = "sg-0abcd1234efgh5678"
+    custom_vpc_id                       = "vpc-0abcd1234efgh5678"
+    network_configuration               = "custom"
+    private_access_level                = "ENDPOINT"
+  }
+
+  assert {
+    condition = toset(module.databricks_mws_workspace.private_access_settings.allowed_vpc_endpoint_ids) == toset([
+      "11111111-2222-3333-4444-555555555555",
+      "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      "ffffffff-0000-1111-2222-333333333333",
+    ])
+    error_message = "The allow list must hold the general access, Service Direct and additional IDs, and not the SCC relay."
+  }
+}
+
+# The default plan creates the example cluster.
+run "example_cluster_created_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(module.cluster_configuration) == 1
+    error_message = "The example cluster must be created by default."
+  }
+}
+
+# A HYBRID workspace can skip the example cluster without switching to SERVERLESS.
+run "example_cluster_disabled" {
+  command = plan
+
+  variables {
+    enable_example_cluster = false
+  }
+
+  assert {
+    condition     = length(module.cluster_configuration) == 0
+    error_message = "The example cluster must be skipped when enable_example_cluster is false."
+  }
+}
+
 # The default plan logs S3 data events for the workspace root bucket only.
 run "cloudtrail_default_root_bucket_only" {
   command = plan
@@ -471,6 +560,19 @@ run "malformed_aws_account_id_rejected" {
 
   expect_failures = [
     var.aws_account_id,
+  ]
+}
+
+# A private access level other than ACCOUNT or ENDPOINT must be rejected before it reaches the Databricks API.
+run "invalid_private_access_level_rejected" {
+  command = plan
+
+  variables {
+    private_access_level = "PUBLIC"
+  }
+
+  expect_failures = [
+    var.private_access_level,
   ]
 }
 # ---------------
